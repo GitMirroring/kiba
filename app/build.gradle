@@ -1,5 +1,5 @@
 /*
-Copyright: 2016 Christian Schabesberger <chris.schabesberger@mailbox.com>
+Copyright: 2017 Christian Schabesberger <chris.schabesberger@mailbox.com>
 
 License: GPL-3.0+
  This program is free software: you can redistribute it and/or modify
@@ -20,7 +20,7 @@ apply plugin: 'com.android.application'
 
 android {
     compileSdkVersion 22
-    buildToolsVersion "22.0.1"
+    buildToolsVersion '25.0.0'
 
     defaultConfig {
         applicationId "org.schabi.kiba"

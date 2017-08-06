@@ -1,6 +1,9 @@
 package org.schabi.kiba;
 
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.util.Log;
 
 import java.io.BufferedReader;
@@ -15,6 +18,8 @@ import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.net.UnknownHostException;
+
+import javax.net.SocketFactory;
 
 /**
  * Created by Christian Schabesberger on 14.09.15.
@@ -52,9 +57,11 @@ public class PlussyDisplay {
     private NetworkRunnable networkRunnable;
     private OnMatrixStateReceivedListener onMatrixStateReceivedListener = null;
     private OnConnectionChangedListener onConnectionChangedListener = null;
+    private HandlerThread sendThread = null;
+    private Handler sendHandler = null;
 
-    PrintWriter out;
-    BufferedReader in;
+    private volatile PrintWriter out;
+    private volatile BufferedReader in;
 
     public interface OnMatrixStateReceivedListener {
         void onReceived(int colors[]);
@@ -161,12 +168,14 @@ public class PlussyDisplay {
                 handler.post(new ConnectionChangedRunnable(CONNECTION_ESTABLISHED));
             } catch(Exception e) {
                 Log.e(TAG, "Error could not set up connection to server.");
+                e.printStackTrace();
                 handler.post(new ConnectionChangedRunnable(CONNECTION_FAILED));
                 return;
             }
 
             while(run) {
                 try {
+                    Log.d(TAG, "listend to server address");
                     message = in.readLine();
                     messageReceived = true;
                 } catch (Exception e) {
@@ -198,7 +207,7 @@ public class PlussyDisplay {
         }
         networkRunnable = new NetworkRunnable();
         networkRunnable.run = true;
-        networkTread = new Thread(networkRunnable);
+        networkTread = new Thread(networkRunnable, "Network Thread");
         networkTread.start();
     }
 
@@ -212,23 +221,36 @@ public class PlussyDisplay {
         }
     }
 
-    public void setLed(int led, int color) {
-        if(led >= 20) {
-            Log.e(TAG, "Led " + Integer.toString(led) + " not known.");
-            return;
-        }
-        String ledS = Integer.toHexString(led);
-        if (ledS.length() < 2) {
-            ledS = "0" + ledS;
-        }
-        String command = "m" + ledS + Integer.toHexString(color).substring(2, 8);
-        out.println(command);
-        out.flush();
+    public void setLed(final int led, final int color) {
+        initSendThread();
+        sendHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                if(led >= 20) {
+                    Log.e(TAG, "Led " + Integer.toString(led) + " not known.");
+                    return;
+                }
+                String ledS = Integer.toHexString(led);
+                if (ledS.length() < 2) {
+                    ledS = "0" + ledS;
+                }
+                final String command = "m" + ledS + Integer.toHexString(color).substring(2, 8);
+
+                out.println(command);
+                out.flush();
+            }
+        });
     }
 
     public void requestMatrixState() {
-        out.println("r");
-        out.flush();
+        initSendThread();
+        sendHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                out.println("r");
+                out.flush();
+            }
+        });
     }
 
     public void setOnConnectionChangedListener(OnConnectionChangedListener connectionChagedListener) {
@@ -241,5 +263,13 @@ public class PlussyDisplay {
 
     public int getNetworkState() {
         return networkState;
+    }
+
+    private void initSendThread() {
+        if(sendHandler == null) {
+            sendThread = new HandlerThread("Send Thread");
+            sendThread.start();
+            sendHandler = new Handler(sendThread.getLooper());
+        }
     }
 }
